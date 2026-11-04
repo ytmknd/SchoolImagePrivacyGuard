@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 外部への通信を一切禁止（画像・AIモデルはすべてこのフォルダ内のファイルとブラウザー内で処理）
+     'wasm-unsafe-eval' は HEIC 変換（WebAssembly）の実行に必要。JavaScript の eval や外部通信は許可しない -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>School Image Privacy Guard</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- 表示文言は i18n.js がブラウザーの言語（日本語／それ以外は英語）に合わせて data-i18n* 属性のキーから設定する -->
+<header class="site-header">
+  <div class="wrap">
+    <h1>School Image Privacy Guard</h1>
+    <p class="lead" data-i18n="lead"></p>
+    <p class="safe" data-i18n="safe"></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel" id="status-panel">
+    <span id="model-status" class="status loading" data-i18n="status.loading"></span>
+  </section>
+
+  <section class="panel">
+    <h2 data-i18n="step1"></h2>
+    <label id="dropzone" class="dropzone" for="file-input">
+      <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple>
+      <span class="dz-main" data-i18n="dz.main"></span>
+      <span class="dz-sub" data-i18n="dz.sub"></span>
+    </label>
+  </section>
+
+  <section class="panel">
+    <h2 data-i18n="step2"></h2>
+    <div class="settings">
+      <label><span data-i18n="opt.size"></span>
+        <select id="opt-size">
+          <option value="400x300" selected data-i18n="size.400x300"></option>
+          <option value="long400" data-i18n="size.long400"></option>
+          <option value="640x480" data-i18n="size.640x480"></option>
+          <option value="800x600" data-i18n="size.800x600"></option>
+        </select>
+      </label>
+      <label><span data-i18n="opt.method"></span>
+        <select id="opt-method">
+          <option value="blur" selected data-i18n="method.blur"></option>
+          <option value="mosaic" data-i18n="method.mosaic"></option>
+          <option value="fill" data-i18n="method.fill"></option>
+        </select>
+      </label>
+      <label><span data-i18n="opt.strength"></span>
+        <select id="opt-strength">
+          <option value="1" data-i18n="strength.1"></option>
+          <option value="2" selected data-i18n="strength.2"></option>
+          <option value="3" data-i18n="strength.3"></option>
+        </select>
+      </label>
+      <label><span data-i18n="opt.shape"></span>
+        <select id="opt-shape">
+          <option value="ellipse" selected data-i18n="shape.ellipse"></option>
+          <option value="rect" data-i18n="shape.rect"></option>
+        </select>
+      </label>
+      <label><span data-i18n="opt.expand"></span>
+        <select id="opt-expand">
+          <option value="0.15" data-i18n="expand.face"></option>
+          <option value="0.35" selected data-i18n="expand.hair"></option>
+          <option value="0.6" data-i18n="expand.wide"></option>
+        </select>
+      </label>
+      <label><span><span data-i18n="opt.threshold"></span> <output id="out-threshold">0.30</output></span>
+        <input id="opt-threshold" type="range" min="0.15" max="0.8" step="0.05" value="0.3">
+        <small data-i18n="threshold.help"></small>
+      </label>
+      <label class="check"><input id="opt-tiles" type="checkbox" checked> <span data-i18n="opt.tiles"></span></label>
+      <label><span data-i18n="opt.quality"></span>
+        <select id="opt-quality">
+          <option value="0.8" data-i18n="quality.std"></option>
+          <option value="0.88" selected data-i18n="quality.high"></option>
+          <option value="0.95" data-i18n="quality.max"></option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="results-head">
+      <h2 data-i18n="step3"></h2>
+      <div class="actions">
+        <button id="btn-zip" class="primary" disabled data-i18n="btn.zip"></button>
+        <button id="btn-files" class="primary" disabled data-i18n="btn.files" data-i18n-title="btn.filesTitle"></button>
+        <button id="btn-clear" disabled data-i18n="btn.clear"></button>
+      </div>
+    </div>
+    <p class="note" data-i18n-html="note"></p>
+    <div id="results" class="results"><p class="empty" data-i18n="empty"></p></div>
+  </section>
+</main>
+
+<div id="viewer" class="viewer" hidden>
+  <div class="viewer-box" role="dialog" aria-modal="true" aria-labelledby="vw-title">
+    <div class="viewer-head">
+      <h2 id="vw-title"></h2>
+      <div class="viewer-tools">
+        <button id="vw-prev" data-i18n="vw.prev" data-i18n-title="vw.prevTitle"></button>
+        <button id="vw-next" data-i18n="vw.next" data-i18n-title="vw.nextTitle"></button>
+        <button id="vw-edit" data-i18n="vw.edit"></button>
+        <button id="vw-close" class="primary" data-i18n="vw.close"></button>
+      </div>
+    </div>
+    <p class="viewer-info"><span id="vw-info"></span>
+      <label class="check"><input id="vw-actual" type="checkbox"> <span data-i18n="vw.actual"></span></label>
+    </p>
+    <div id="vw-stage" class="viewer-stage"></div>
+  </div>
+</div>
+
+<div id="editor" class="editor" hidden>
+  <div class="editor-box" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+    <div class="editor-head">
+      <h2 id="editor-title" data-i18n="ed.title"></h2>
+      <button id="ed-close" class="primary" data-i18n="ed.done"></button>
+    </div>
+    <p class="editor-help" data-i18n-html="ed.help"></p>
+    <div class="editor-tools">
+      <label class="check"><input id="ed-preview" type="checkbox"> <span data-i18n="ed.preview"></span></label>
+      <button id="ed-undo" data-i18n="ed.undo"></button>
+      <button id="ed-all-off" data-i18n="ed.allOff"></button>
+      <button id="ed-redetect" data-i18n="ed.redetect"></button>
+    </div>
+    <div class="editor-stage"><canvas id="ed-canvas"></canvas></div>
+  </div>
+</div>
+
+<footer class="site-footer wrap">
+  <p data-i18n="footer"></p>
+</footer>
+
+<script src="i18n.js"></script>
+<script src="vendor/face-api.js"></script>
+<script src="vendor/ssd-mobilenetv1-model.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
